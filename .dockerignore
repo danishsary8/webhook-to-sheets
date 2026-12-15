@@ -1,0 +1,12 @@
+node_modules
+dist
+.git
+.github
+.superpowers
+.env
+forms.json
+*.key.json
+service-account*.json
+tests
+docs
+coverage
