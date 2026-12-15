@@ -23,12 +23,31 @@ Row written: `timestamp | name | email | message | extra`
 
 ## Goals
 
-- `POST /webhook/:formId` accepts JSON and `application/x-www-form-urlencoded`.
+- `POST /webhook/:formId` accepts JSON and `application/x-www-form-urlencoded`
+  (so a plain HTML `<form>` works with no JavaScript).
+- The secret can be sent as the `X-Webhook-Secret` header (server-to-server,
+  preferred) or as a `?key=` query parameter (needed for plain HTML forms and
+  tools that cannot set headers). The README warns that a key placed in a
+  public web page is visible to anyone, so it only stops casual spam.
+- Optional per-form `redirectUrl`: when set, a successful form-encoded
+  submission answers `303 See Other` to that page (a "thank you" page)
+  instead of JSON, so website visitors do not see raw JSON.
+- Optional per-form `allowedOrigins` list for browser `fetch()` calls (CORS,
+  including the preflight `OPTIONS` request). No list = no CORS headers.
+- Body must be a flat object. Values may be strings, numbers, booleans or
+  null; arrays (e.g. checkboxes `interests=a&interests=b`) are joined with
+  `", "`; nested objects are stored as JSON text. Any single cell value
+  over 50,000 characters (the Google Sheets cell limit) is rejected with 400.
 - Each form is configured once: target spreadsheet, tab name, secret,
   column order (`fields`), and which fields are required.
 - First column is always an ISO timestamp. Fields not in `fields` are kept
   as JSON in a final `extra` column, so no data is lost.
-- `GET /health` for uptime checks.
+- `GET /health` for uptime checks (does not call Google).
+- `npm run headers -- <formId>` writes the header row
+  (`timestamp | fields... | extra`) to the form's tab, so setup is one command.
+- Logs record form id, status and duration, never the submitted data
+  (it is personal data) and never secrets.
+- Graceful shutdown on `SIGTERM` (Cloud Run sends it before stopping).
 - Clear JSON errors with stable codes (see below).
 - Automated tests that run without a real Google account.
 - README with step-by-step setup, Google service-account guide, curl
@@ -62,8 +81,11 @@ Row written: `timestamp | name | email | message | extra`
 | 500    | `INTERNAL_ERROR`   | Anything unexpected                        |
 
 Shape: `{ "ok": false, "error": { "code": "...", "message": "..." } }`.
-Unknown-form and wrong-secret take the same time path as far as practical;
-secrets are compared with `crypto.timingSafeEqual`.
+Bad JSON (syntax error) is a 400 `VALIDATION_ERROR`. Secrets are compared
+with `crypto.timingSafeEqual` on SHA-256 hashes, so length is not leaked.
+Config is checked at startup and the server refuses to start on bad config
+(unknown keys, duplicate field names, field named `timestamp` or `extra`,
+secret shorter than 16 characters, missing `secretEnv` variable).
 
 ## Approaches considered
 
@@ -84,7 +106,12 @@ The user picked approach 1.
 - `@googleapis/sheets` (small official client) + `google-auth-library`.
 - `zod` to validate config and request bodies.
 - `pino` for JSON logs; secrets and auth headers redacted.
-- `express-rate-limit` for the 60/min limit.
+- `express-rate-limit` for the 60/min limit, with `trust proxy` set to 1 so
+  the real client IP is used behind Cloud Run. The limit is per server
+  instance (in memory); fine for small clients, noted in the README.
+- Google calls have a 10-second timeout. Tab names are quoted in ranges
+  (`'My Tab'!A1`, with `'` doubled) so names with spaces work.
+- Timestamps are ISO 8601 in UTC.
 - Writing uses `values.append` with `valueInputOption: "RAW"` so text like
   `=HYPERLINK(...)` is stored as plain text, not evaluated, and phone
   numbers like `+923001234567` or `0300...` keep their exact text (no
