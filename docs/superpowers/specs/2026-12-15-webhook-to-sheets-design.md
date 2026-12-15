@@ -74,6 +74,7 @@ Row written: `timestamp | name | email | message | extra`
 | 400    | `VALIDATION_ERROR` | Missing required field, bad body shape     |
 | 401    | `UNAUTHORIZED`     | Secret missing or wrong                    |
 | 404    | `FORM_NOT_FOUND`   | Unknown `formId`                           |
+| 404    | `NOT_FOUND`        | Unknown route                              |
 | 413    | `PAYLOAD_TOO_LARGE`| Body over 100 KB                           |
 | 415    | `UNSUPPORTED_MEDIA_TYPE` | Not JSON or form-encoded             |
 | 429    | `RATE_LIMITED`     | Over 60 requests/min per IP                |
