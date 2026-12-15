@@ -1,0 +1,25 @@
+# Render Blueprint: https://render.com/docs/blueprint-spec
+# Free plan: no card needed. The service sleeps after 15 minutes without traffic.
+services:
+  - type: web
+    name: webhook-to-sheets
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # Both files are added by hand in the dashboard under Environment → Secret Files.
+      - key: GOOGLE_APPLICATION_CREDENTIALS
+        value: /etc/secrets/service-account.json
+      - key: FORMS_CONFIG_PATH
+        value: /etc/secrets/forms.json
+      - key: DEMO_FORM_ID
+        value: demo
+      - key: DEMO_SECRET
+        generateValue: true
+      - key: DEMO_SHEET_URL
+        sync: false
