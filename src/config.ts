@@ -155,3 +155,13 @@ export function loadConfig(env: Env = process.env): AppConfig {
   }
   return parseFormsConfig(raw, env);
 }
+
+/** Reads TRUST_PROXY: "false"/"0" → false, "true" → true, a number → hop count, anything else as-is. Default 1. */
+export function parseTrustProxy(value: string | undefined): boolean | number | string {
+  const v = value?.trim();
+  if (!v) return 1;
+  if (v === "false" || v === "0") return false;
+  if (v === "true") return true;
+  if (/^\d+$/.test(v)) return Number(v);
+  return v;
+}

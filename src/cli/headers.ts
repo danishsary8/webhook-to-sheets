@@ -1,7 +1,7 @@
 import { pathToFileURL } from "node:url";
 import { loadConfig, type AppConfig } from "../config.js";
 import { headerRow } from "../row.js";
-import { createGoogleSheetWriter, type SheetWriter } from "../sheets.js";
+import { SheetsError, createGoogleSheetWriter, type SheetWriter } from "../sheets.js";
 
 export interface HeadersDeps {
   config: AppConfig;
@@ -25,7 +25,8 @@ export async function runHeaders(formId: string | undefined, deps: HeadersDeps):
   try {
     await deps.writer.setHeaders(form.spreadsheetId, form.sheetName, headers);
   } catch (error) {
-    deps.log(`Could not write headers: ${(error as Error).message}`);
+    const detail = error instanceof SheetsError && error.detail ? `\nGoogle said: ${error.detail}` : "";
+    deps.log(`Could not write headers: ${(error as Error).message}${detail}`);
     return 1;
   }
   deps.log(`Wrote headers to sheet "${form.sheetName}": ${headers.join(" | ")}`);

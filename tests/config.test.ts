@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseFormsConfig } from "../src/config.js";
+import { parseFormsConfig, parseTrustProxy } from "../src/config.js";
 
 const SECRET = "s".repeat(16);
 
@@ -89,4 +89,12 @@ describe("parseFormsConfig", () => {
   it("rejects a config with no forms object", () => {
     expect(() => parseFormsConfig({}, {})).toThrow();
   });
+});
+
+describe("parseTrustProxy", () => {
+  it("defaults to 1 (one proxy, like Cloud Run)", () => expect(parseTrustProxy(undefined)).toBe(1));
+  it.each([["false", false], ["0", false], ["true", true], ["2", 2], ["loopback", "loopback"]])(
+    "%s → %s",
+    (input, expected) => expect(parseTrustProxy(input)).toBe(expected),
+  );
 });

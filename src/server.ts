@@ -1,5 +1,5 @@
 import { createApp } from "./app.js";
-import { loadConfig } from "./config.js";
+import { loadConfig, parseTrustProxy } from "./config.js";
 import { createLogger } from "./logger.js";
 import { createGoogleSheetWriter } from "./sheets.js";
 
@@ -9,7 +9,12 @@ const logger = createLogger();
 let app;
 try {
   const config = loadConfig();
-  app = createApp({ config, writer: createGoogleSheetWriter(), logger });
+  app = createApp({
+    config,
+    writer: createGoogleSheetWriter(),
+    logger,
+    trustProxy: parseTrustProxy(process.env.TRUST_PROXY),
+  });
   logger.info({ forms: [...config.forms.keys()] }, "config loaded");
 } catch (error) {
   logger.fatal((error as Error).message);

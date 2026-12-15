@@ -41,8 +41,9 @@ describe("runHeaders", () => {
 
   it("returns 1 with the Google message when writing fails", async () => {
     const { writer, config, logs, log } = setup();
-    writer.failWith = new SheetsError("Google Sheets refused the request.", 403);
+    writer.failWith = new SheetsError("Google Sheets refused the request.", 403, "The caller does not have permission");
     expect(await runHeaders("contact", { config, writer, log })).toBe(1);
     expect(logs.join("\n")).toContain("Google Sheets refused the request.");
+    expect(logs.join("\n")).toContain("The caller does not have permission");
   });
 });

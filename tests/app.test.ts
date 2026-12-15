@@ -200,6 +200,34 @@ describe("POST /webhook/:formId errors", () => {
     expect(res.body.error.message).toBe("Something went wrong.");
   });
 
+  it("with trustProxy false, a spoofed X-Forwarded-For does not get a fresh rate limit", async () => {
+    const writer = new FakeWriter();
+    const config: AppConfig = { forms: new Map([["contact", makeForm()]]) };
+    const app = createApp({ config, writer, logger: silent, now, rateLimitPerMinute: 1, trustProxy: false });
+    const send = (ip: string) =>
+      request(app).post("/webhook/contact").set("X-Forwarded-For", ip).set("X-Webhook-Secret", SECRET).send(valid);
+    await send("1.1.1.1").expect(201);
+    expectError(await send("2.2.2.2"), 429, "RATE_LIMITED");
+  });
+
+  it("logs Google's detail for a 502 so the operator can fix it", async () => {
+    const lines: string[] = [];
+    const stream = new Writable({
+      write(chunk, _enc, done) {
+        lines.push(String(chunk));
+        done();
+      },
+    });
+    const writer = new FakeWriter();
+    writer.failWith = new SheetsError("Google Sheets request failed.", 400, "Unable to parse range: Leads!A1");
+    const config: AppConfig = { forms: new Map([["contact", makeForm()]]) };
+    const app = createApp({ config, writer, logger: pino({ level: "info" }, stream), now });
+    const res = await request(app).post("/webhook/contact").set("X-Webhook-Secret", SECRET).send(valid);
+    expect(res.status).toBe(502);
+    expect(res.body.error.message).not.toContain("Unable to parse range");
+    expect(lines.join("\n")).toContain("Unable to parse range");
+  });
+
   it("rate limit: third request in a minute → 429 RATE_LIMITED", async () => {
     const { app } = setup([makeForm()], 2);
     const send = () => request(app).post("/webhook/contact").set("X-Webhook-Secret", SECRET).send(valid);

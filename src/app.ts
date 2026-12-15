@@ -14,6 +14,8 @@ export interface AppDeps {
   logger?: Logger;
   now?: () => Date;
   rateLimitPerMinute?: number;
+  /** Express "trust proxy" setting. Default 1: one proxy in front (Cloud Run, Render, Railway). */
+  trustProxy?: boolean | number | string;
 }
 
 const BODY_LIMIT = "100kb";
@@ -84,7 +86,10 @@ function errorHandler(logger: Logger) {
       return sendError(res, error.status, error.code, error.message);
     }
     if (error instanceof SheetsError) {
-      logger.warn({ formId: res.locals.formId, googleStatus: error.status }, "google sheets request failed");
+      logger.warn(
+        { formId: res.locals.formId, googleStatus: error.status, detail: error.detail },
+        "google sheets request failed",
+      );
       return sendError(res, 502, "SHEETS_ERROR", error.message);
     }
     const type = (error as { type?: unknown } | null)?.type;
@@ -109,7 +114,8 @@ export function createApp(deps: AppDeps): express.Express {
   const app = express();
 
   // Cloud Run (and most hosts) sit behind one proxy; trust it so req.ip is the real client.
-  app.set("trust proxy", 1);
+  // Running with no proxy in front? Use false, or clients could fake X-Forwarded-For.
+  app.set("trust proxy", deps.trustProxy ?? 1);
   app.disable("x-powered-by");
 
   // One log line per request. Only safe fields: never the body, query string or headers.

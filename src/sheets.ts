@@ -10,11 +10,15 @@ export interface SheetWriter {
   setHeaders(spreadsheetId: string, sheetName: string, headers: string[]): Promise<void>;
 }
 
-/** A Google Sheets failure. Only the HTTP status is kept; Google's own message never reaches callers. */
+/**
+ * A Google Sheets failure. `message` is safe to show to API callers.
+ * `detail` is Google's (or the auth library's) own message: for server logs and the CLI only.
+ */
 export class SheetsError extends Error {
   constructor(
     message: string,
     public readonly status?: number,
+    public readonly detail?: string,
   ) {
     super(message);
     this.name = "SheetsError";
@@ -54,15 +58,45 @@ function statusOf(error: unknown): number | undefined {
   return undefined;
 }
 
-function toSheetsError(error: unknown): SheetsError {
+const MAX_DETAIL_LENGTH = 500;
+
+function detailOf(error: unknown): string | undefined {
+  if (!(error instanceof Error) || !error.message) return undefined;
+  return error.message.slice(0, MAX_DETAIL_LENGTH);
+}
+
+function toSheetsError(error: unknown, sheetName: string): SheetsError {
   const status = statusOf(error);
+  const detail = detailOf(error);
+  if (status === 403 && detail && /has not been used|is disabled|SERVICE_DISABLED/i.test(detail)) {
+    return new SheetsError(
+      "The Google Sheets API is not enabled in your Google Cloud project. Enable it in the Cloud Console.",
+      status,
+      detail,
+    );
+  }
   if (status === 403 || status === 404) {
     return new SheetsError(
       "Google Sheets refused the request. Check the spreadsheet id and that the sheet is shared with the service account email.",
       status,
+      detail,
     );
   }
-  return new SheetsError("Google Sheets request failed.", status);
+  if (status === 400) {
+    return new SheetsError(
+      `Google Sheets could not write the row. Check that the tab "${sheetName}" exists in the spreadsheet.`,
+      status,
+      detail,
+    );
+  }
+  if (status === undefined) {
+    return new SheetsError(
+      "Could not reach Google Sheets. Check the service account credentials and the network.",
+      undefined,
+      detail,
+    );
+  }
+  return new SheetsError("Google Sheets request failed. Try again in a moment.", status, detail);
 }
 
 /** The small part of the Google Sheets client this app uses. */
@@ -94,7 +128,7 @@ export function createSheetWriterFromClient(client: SheetsValuesClient): SheetWr
         const data = response.data as { updates?: { updatedRange?: string } } | undefined;
         return { updatedRange: data?.updates?.updatedRange ?? "" };
       } catch (error) {
-        throw toSheetsError(error);
+        throw toSheetsError(error, sheetName);
       }
     },
     async setHeaders(spreadsheetId, sheetName, headers) {
@@ -109,7 +143,7 @@ export function createSheetWriterFromClient(client: SheetsValuesClient): SheetWr
           options,
         );
       } catch (error) {
-        throw toSheetsError(error);
+        throw toSheetsError(error, sheetName);
       }
     },
   };

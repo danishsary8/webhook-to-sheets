@@ -14,7 +14,7 @@ Content-Type: application/json
 
 ```json
 201 Created
-{ "ok": true, "formId": "contact", "updatedRange": "'Leads'!A2:F2" }
+{ "ok": true, "formId": "contact", "updatedRange": "Leads!A2:F2" }
 ```
 
 | timestamp                | name | email           | phone | message | extra |
@@ -44,7 +44,7 @@ Built with **Node.js 22, TypeScript, Express 5, Zod and the official Google Shee
 
 ## Quick start (local)
 
-You need **Node.js 22 or newer** (`node -v`).
+You need **Node.js 22.9 or newer** (`node -v`).
 
 ```bash
 git clone https://github.com/<your-username>/webhook-to-sheets.git
@@ -152,6 +152,7 @@ Put it in `.env` as `CONTACT_SECRET=...`.
 | `GOOGLE_APPLICATION_CREDENTIALS` | (none) | Path to the service-account key file. |
 | `GOOGLE_SERVICE_ACCOUNT_JSON` | (none) | The key file's contents (raw JSON or base64). Wins over the path. |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
+| `TRUST_PROXY` | `1` | How many proxies sit in front of the app. `1` is right for Cloud Run, Render, Railway and most hosts. Use `false` if clients connect **directly** (for example a bare VPS), otherwise they could fake their IP and dodge the rate limit. |
 | *your secret variables* | | One per form that uses `secretEnv`. |
 
 ### Write the header row
@@ -233,6 +234,17 @@ Every error has the same shape:
 | 502 | `SHEETS_ERROR` | Google Sheets refused or failed (often: sheet not shared with the service account, or wrong spreadsheet id) |
 | 500 | `INTERNAL_ERROR` | Anything unexpected |
 
+### When you get `SHEETS_ERROR` (502)
+
+The message tells you what to check, and the server log (or the `npm run headers` output) adds Google's own explanation:
+
+| Message says | Fix |
+|--------------|-----|
+| ...shared with the service account email | Share the sheet with the `client_email` from your key file as **Editor**, and check the spreadsheet id. |
+| ...Sheets API is not enabled | Enable **Google Sheets API** in the Cloud Console for your project. |
+| ...check that the tab "X" exists | Rename the tab or fix `sheetName` in `forms.json` (it must match exactly). |
+| ...check the service account credentials | `GOOGLE_APPLICATION_CREDENTIALS` points to a missing or broken file, or `GOOGLE_SERVICE_ACCOUNT_JSON` is wrong. |
+
 `GET /health` returns `200 { "ok": true }` (it does not call Google, so it is cheap for uptime monitors).
 
 ---
@@ -277,7 +289,7 @@ For real secrets, consider [Secret Manager](https://cloud.google.com/run/docs/co
 ## Security notes
 
 - Never commit `.env`, `forms.json` with inline secrets, or any key file. They are in `.gitignore`.
-- Secrets are compared in constant time and never written to logs. Submitted data is never logged either (it is personal data).
+- Secrets are compared in constant time, and this app never writes secrets or submitted data to its logs. **But** a `?key=` secret is part of the URL, and hosting platforms (Cloud Run included) record full request URLs in their own request logs. Anyone with access to those logs can see it. Prefer the `X-Webhook-Secret` header whenever the sender can set headers.
 - The rate limit is kept in memory **per server instance**. With several Cloud Run instances, the real limit is 60 × instances. Fine for small clients; use a shared store (like Redis) for big ones.
 - Values are written with Google's `RAW` mode, so nothing is run as a formula inside Google Sheets. If you **export to CSV and open it in Excel**, Excel may still treat cells starting with `=`, `+`, `-` or `@` as formulas. Be careful with exports from public forms.
 
