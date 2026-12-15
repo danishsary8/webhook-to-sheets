@@ -1,0 +1,13 @@
+{
+  "forms": {
+    "contact": {
+      "spreadsheetId": "PASTE_YOUR_SPREADSHEET_ID_HERE",
+      "sheetName": "Leads",
+      "secretEnv": "CONTACT_SECRET",
+      "fields": ["name", "email", "phone", "message"],
+      "required": ["email"],
+      "redirectUrl": "https://example.com/thank-you",
+      "allowedOrigins": ["https://example.com"]
+    }
+  }
+}
