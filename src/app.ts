@@ -4,6 +4,7 @@ import type { Logger } from "pino";
 import { secretMatches } from "./auth.js";
 import type { AppConfig, FormConfig } from "./config.js";
 import { ApiError, type ErrorCode } from "./errors.js";
+import { DEMO_CSP, DEMO_SCRIPT, renderDemoPage, type DemoSettings } from "./demo.js";
 import { createLogger } from "./logger.js";
 import { buildRow } from "./row.js";
 import { SheetsError, type SheetWriter } from "./sheets.js";
@@ -16,6 +17,8 @@ export interface AppDeps {
   rateLimitPerMinute?: number;
   /** Express "trust proxy" setting. Default 1: one proxy in front (Cloud Run, Render, Railway). */
   trustProxy?: boolean | number | string;
+  /** Turns on the public demo page at /demo. */
+  demo?: DemoSettings;
 }
 
 const BODY_LIMIT = "100kb";
@@ -110,6 +113,10 @@ function errorHandler(logger: Logger) {
 /** Builds the Express app. Everything it needs is passed in, so tests can swap the Google writer for a fake. */
 export function createApp(deps: AppDeps): express.Express {
   const logger = deps.logger ?? createLogger();
+  const demoForm = deps.demo ? deps.config.forms.get(deps.demo.formId) : undefined;
+  if (deps.demo && !demoForm) {
+    throw new Error(`DEMO_FORM_ID "${deps.demo.formId}" is not a form in the forms config`);
+  }
   const now = deps.now ?? (() => new Date());
   const app = express();
 
@@ -174,6 +181,19 @@ export function createApp(deps: AppDeps): express.Express {
       res.status(201).json({ ok: true, formId: form.id, updatedRange });
     },
   );
+
+  if (deps.demo && demoForm) {
+    const page = renderDemoPage(demoForm, deps.demo);
+    app.get("/", (_req, res) => res.redirect(302, "/demo"));
+    app.get("/demo", (_req, res) => {
+      res.set({ "Content-Security-Policy": DEMO_CSP, "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store" });
+      res.type("html").send(page);
+    });
+    app.get("/demo.js", (_req, res) => {
+      res.set({ "X-Content-Type-Options": "nosniff", "Cache-Control": "public, max-age=300" });
+      res.type("application/javascript").send(DEMO_SCRIPT);
+    });
+  }
 
   app.use((_req, res) => sendError(res, 404, "NOT_FOUND", "Route not found"));
   app.use(errorHandler(logger));

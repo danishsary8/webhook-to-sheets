@@ -152,6 +152,8 @@ Put it in `.env` as `CONTACT_SECRET=...`.
 | `GOOGLE_APPLICATION_CREDENTIALS` | (none) | Path to the service-account key file. |
 | `GOOGLE_SERVICE_ACCOUNT_JSON` | (none) | The key file's contents (raw JSON or base64). Wins over the path. |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
+| `DEMO_FORM_ID` | (none) | Turns on the public demo page at `/demo` for this form id (see "Live demo page"). |
+| `DEMO_SHEET_URL` | (none) | View-only link to the demo sheet, shown on the demo page. |
 | `TRUST_PROXY` | `1` | How many proxies sit in front of the app. `1` is right for Cloud Run, Render, Railway and most hosts. Use `false` if clients connect **directly** (for example a bare VPS), otherwise they could fake their IP and dodge the rate limit. |
 | *your secret variables* | | One per form that uses `secretEnv`. |
 
@@ -248,6 +250,44 @@ The message tells you what to check, and the server log (or the `npm run headers
 `GET /health` returns `200 { "ok": true }` (it does not call Google, so it is cheap for uptime monitors).
 
 ---
+
+## Live demo page
+
+Set `DEMO_FORM_ID` to a form id and the app serves a small, mobile-friendly page at `/demo` (and `/` redirects to it). It shows a form with one input per field, sends it with `fetch()`, and tells the visitor when the row is saved. Set `DEMO_SHEET_URL` to a **view-only** link of the demo sheet so visitors can watch their row appear.
+
+Rules for the demo:
+
+- Use a **separate form and a separate sheet** just for the demo. The demo page puts that form's secret in the page, so treat it as public.
+- Share the demo sheet as **Anyone with the link → Viewer**, and also with the service account as **Editor**.
+- The page warns visitors not to type real personal details, because the demo sheet is public.
+
+## Deploy for free on Render (no card needed)
+
+Render's free plan needs no card. The catch: a free service **sleeps after 15 minutes** without visits, and the next visit takes about a minute to wake it. Open the link yourself a minute before you show it to someone.
+
+1. Push this repo to GitHub and sign in to <https://render.com> with GitHub.
+2. Click **New → Blueprint**, pick this repo, and Render reads `render.yaml`. When asked for `DEMO_SHEET_URL`, paste your demo sheet's view-only link. Render creates `DEMO_SECRET` for you.
+3. Open the new service, go to **Environment → Secret Files**, and add two files:
+   - `service-account.json`: paste the whole content of your key file.
+   - `forms.json`: your forms config. For the demo:
+
+     ```json
+     {
+       "forms": {
+         "demo": {
+           "spreadsheetId": "YOUR_DEMO_SPREADSHEET_ID",
+           "sheetName": "Demo",
+           "secretEnv": "DEMO_SECRET",
+           "fields": ["name", "email", "phone", "message"],
+           "required": ["name"]
+         }
+       }
+     }
+     ```
+
+4. Click **Manual Deploy → Deploy latest commit**. When it says **Live**, open `https://<your-service>.onrender.com/demo`.
+
+Don't point an uptime pinger at a free service: the free hours are shared by all services in your Render workspace, and keeping one awake 24/7 uses almost all of them.
 
 ## Deploy for free on Google Cloud Run
 
